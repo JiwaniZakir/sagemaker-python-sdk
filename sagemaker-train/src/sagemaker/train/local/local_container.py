@@ -132,6 +132,10 @@ class _LocalContainer(BaseModel):
             The command to be executed in the container.
         container_arguments (Optional[List[str]]):
             The arguments of the container commands.
+        shm_size (Optional[str]):
+            The size of the shared memory (``/dev/shm``) mounted into the
+            container, e.g. ``"2g"``.  Increase this when DataLoader workers
+            raise *Bus error* due to insufficient shared memory.
     """
 
     model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
@@ -150,6 +154,7 @@ class _LocalContainer(BaseModel):
     sagemaker_session: Optional[Session] = None
     container_entrypoint: Optional[List[str]]
     container_arguments: Optional[List[str]]
+    shm_size: Optional[str] = None
 
     _temporary_folders: List[str] = []
 
@@ -458,6 +463,9 @@ class _LocalContainer(BaseModel):
             host_config["network_mode"] = "sagemaker"
         else:
             host_config["networks"] = {"sagemaker-local": {"aliases": [host]}}
+
+        if self.shm_size:
+            host_config["shm_size"] = self.shm_size
 
         # for GPU support pass in nvidia as the runtime, this is equivalent
         # to setting --runtime=nvidia in the docker commandline.

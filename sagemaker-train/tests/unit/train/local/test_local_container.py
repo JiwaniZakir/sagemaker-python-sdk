@@ -13,7 +13,7 @@
 from unittest.mock import patch, call
 import pytest
 
-from sagemaker.train.local.local_container import _rmtree
+from sagemaker.train.local.local_container import _rmtree, _LocalContainer
 
 IMAGE = "763104351884.dkr.ecr.us-east-1.amazonaws.com/pytorch-training:2.1-cpu-py310"
 
@@ -78,3 +78,38 @@ class TestRmtree:
 
         with pytest.raises(PermissionError):
             _rmtree("/tmp/test")
+
+
+class TestLocalContainerShmSize:
+    """Tests for shm_size support in _LocalContainer."""
+
+    def _make_container(self, shm_size=None):
+        """Build a minimal _LocalContainer with model_post_init patched out."""
+        with patch.object(_LocalContainer, "model_post_init", lambda self, ctx: None):
+            container = _LocalContainer.model_construct(
+                training_job_name="test-job",
+                instance_type="local",
+                instance_count=1,
+                image=IMAGE,
+                container_root="/tmp/test",
+                hosts=["algo-1"],
+                shm_size=shm_size,
+                sagemaker_session=None,
+                container_entrypoint=None,
+                container_arguments=None,
+                environment={},
+                is_studio=False,
+            )
+        return container
+
+    def test_shm_size_included_in_host_config(self):
+        """shm_size is forwarded to the docker-compose host config."""
+        container = self._make_container(shm_size="2g")
+        config = container._create_docker_host("algo-1", {}, [])
+        assert config["shm_size"] == "2g"
+
+    def test_shm_size_absent_by_default(self):
+        """shm_size is not added to host config when not specified."""
+        container = self._make_container(shm_size=None)
+        config = container._create_docker_host("algo-1", {}, [])
+        assert "shm_size" not in config
